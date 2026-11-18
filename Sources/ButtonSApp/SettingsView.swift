@@ -538,6 +538,20 @@ struct SettingsView: View {
                 ) {
                     Toggle("", isOn: $settings.removeFillers).labelsHidden()
                 }
+                DividerLine()
+                SettingRow(
+                    title: "Способ вставки",
+                    hint: "Через буфер работает везде; посимвольно не трогает буфер, но теряется в чужих полях"
+                ) {
+                    Picker("", selection: $settings.injectionMethod) {
+                        Text("Через буфер").tag(InjectionMethod.clipboard.rawValue)
+                        Text("Посимвольно").tag(InjectionMethod.direct.rawValue)
+                        Text("Сначала буфер").tag(InjectionMethod.automatic.rawValue)
+                    }
+                    .labelsHidden()
+                    .frame(width: 160)
+                }
+
             }
 
             if let error = controller.voiceError {

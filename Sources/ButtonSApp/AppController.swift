@@ -194,6 +194,7 @@ final class AppController: ObservableObject {
         tap.dictateHotkey = settings.voiceKey
         let model = currentVoiceModel
         dictation.configure(model: model, language: settings.voiceLanguage)
+        dictation.injectionMethod = InjectionMethod(rawValue: settings.injectionMethod) ?? .automatic
         dictation.recognizer.refresh(for: model)
     }
 

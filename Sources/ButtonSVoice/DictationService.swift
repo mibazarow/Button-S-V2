@@ -35,6 +35,10 @@ public final class DictationService {
     private var model: SpeechRecognizer.ModelSize = .largeV3Turbo
     private var language = "ru"
 
+    /// Как вставлять распознанный текст. По умолчанию — автоматически:
+    /// сначала буфер обмена, при отказе — синтетические события клавиатуры.
+    public var injectionMethod: InjectionMethod = .automatic
+
     /// Вызывается, когда текст распознан и уже вставлен.
     public var onResult: ((String) -> Void)?
     /// Вызывается с текстом ошибки.
@@ -102,7 +106,13 @@ public final class DictationService {
                 try await recognizer.prepare(model: model)
                 let text = try await recognizer.transcribe(samples: samples, language: language)
                 guard !text.isEmpty else { throw DictationError.empty }
-                _ = TextInjector.type(text)
+                let method = self.injectionMethod
+                // Вставка идёт на главном потоке: буфер обмена и Cmd+V должны
+                // попасть в то же приложение, которое было активно при
+                // отпускании клавиши, а не в наше собственное.
+                await MainActor.run {
+                    _ = TextInsertion.insert(text, method: method)
+                }
                 onResult?(text)
             } catch {
                 onError?(error.localizedDescription)

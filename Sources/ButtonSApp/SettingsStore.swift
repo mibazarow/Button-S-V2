@@ -1,6 +1,7 @@
 import Foundation
 import Combine
 import ButtonSCore
+import ButtonSMac
 
 /// Настройки приложения. Хранятся в `UserDefaults`, читаются на старте.
 ///
@@ -28,6 +29,10 @@ public final class SettingsStore: ObservableObject {
     @Published var autoPunctuation: Bool { didSet { save("autoPunctuation", autoPunctuation) } }
     @Published var removeFillers: Bool { didSet { save("removeFillers", removeFillers) } }
 
+    /// Как вставлять распознанный текст: буфер обмена, события клавиатуры
+    /// или автоматически (буфер, при отказе — посимвольно).
+    @Published var injectionMethod: String { didSet { save("injectionMethod", injectionMethod) } }
+
     /// Вызывается после любого изменения настройки, чтобы движок подхватил правку без перезапуска.
     public var onChange: (() -> Void)?
 
@@ -48,6 +53,9 @@ public final class SettingsStore: ObservableObject {
         voiceLanguage = defaults.string(forKey: prefix + "voiceLanguage") ?? "ru"
         autoPunctuation = defaults.object(forKey: prefix + "autoPunctuation") as? Bool ?? true
         removeFillers = defaults.object(forKey: prefix + "removeFillers") as? Bool ?? true
+        // По умолчанию — буфер: он работает в любом приложении, включая
+        // те, что не принимают синтетические события клавиатуры.
+        injectionMethod = defaults.string(forKey: prefix + "injectionMethod") ?? InjectionMethod.automatic.rawValue
     }
 
     private func save(_ key: String, _ value: Any) {
