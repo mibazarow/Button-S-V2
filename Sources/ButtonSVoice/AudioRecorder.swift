@@ -63,10 +63,6 @@ public final class AudioRecorder: @unchecked Sendable {
         return result
     }
 
-    public func cancel() {
-        _ = stop()
-    }
-
     private func consume(buffer: AVAudioPCMBuffer, target: AVAudioFormat) {
         guard let converter else { return }
 

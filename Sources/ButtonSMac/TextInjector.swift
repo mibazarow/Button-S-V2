@@ -8,8 +8,6 @@ import AppKit
 /// `eventSourceUserData`, бэкспейсы с паузой, код клавиш как в оригинале.
 public enum TextInjector {
     static let backspaceKey: CGKeyCode = 51
-    static let returnKey: CGKeyCode = 36
-    static let tabKey: CGKeyCode = 48
     static let chunkSize = 16
 
     /// Источник синтетических событий — реальный HID-поток, а не `nil`.
@@ -97,14 +95,6 @@ public enum TextInjector {
             Thread.sleep(forTimeInterval: 0.008)
             guard type(text) else { return false }
         }
-        return true
-    }
-
-    /// Копирует выделение (Cmd+C).
-    @discardableResult
-    public static func copySelection() -> Bool {
-        guard Accessibility.isTrusted() else { return false }
-        sendKey(8, flags: .maskCommand)
         return true
     }
 
