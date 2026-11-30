@@ -53,36 +53,8 @@ public final class Dictionary: @unchecked Sendable {
 
     // MARK: - Загрузка ресурсов
 
-    private static func resourceDirectory() -> URL? {
-        let fm = FileManager.default
-
-        // 1) SPM-бандл модуля: Data лежит внутри него как каталог-ресурс.
-        if let bundleURL = Bundle.module.resourceURL {
-            let data = bundleURL.appendingPathComponent("Data")
-            if fm.fileExists(atPath: data.path) { return data }
-            let nested = bundleURL.appendingPathComponent("Contents/Resources/Data")
-            if fm.fileExists(atPath: nested.path) { return nested }
-        }
-
-        // 2) установленное приложение: ресурсы рядом с бинарником.
-        if let bundleURL = Bundle.main.resourceURL {
-            let data = bundleURL.appendingPathComponent("Data")
-            if fm.fileExists(atPath: data.path) { return data }
-        }
-
-        // 3) запуск из исходников (swift run / отладка).
-        let source = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appendingPathComponent("Resources/Data")
-        if fm.fileExists(atPath: source.path) { return source }
-
-        return nil
-    }
-
     private static func loadText(_ name: String) -> String {
-        guard let dir = resourceDirectory() else { return "" }
+        guard let dir = Resources.directory("Data") else { return "" }
         let url = dir.appendingPathComponent("\(name).txt")
         return (try? String(contentsOf: url, encoding: .utf8)) ?? ""
     }
@@ -93,7 +65,7 @@ public final class Dictionary: @unchecked Sendable {
     /// fst в Swift нет, поэтому автомат развёрнут утилитой на Rust-крейте
     /// `fst` в плоский список — `ru_words.txt`.
     private static func loadForms() -> Set<String> {
-        guard let dir = resourceDirectory() else { return [] }
+        guard let dir = Resources.directory("Data") else { return [] }
         let url = dir.appendingPathComponent("ru_words.txt")
         guard let raw = try? String(contentsOf: url, encoding: .utf8) else { return [] }
         return Set(raw.split(separator: "\n", omittingEmptySubsequences: true).map(String.init))
