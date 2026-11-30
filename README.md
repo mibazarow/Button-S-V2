@@ -9,7 +9,7 @@
 
 [![Swift](https://img.shields.io/badge/Swift-6.0-orange?logo=swift&logoColor=white)](https://swift.org)
 [![macOS](https://img.shields.io/badge/macOS-14%2B%20Apple%20Silicon-black?logo=apple&logoColor=white)](#требования)
-[![Tests](https://img.shields.io/badge/tests-47%20passed-brightgreen)](#тесты)
+[![Tests](https://img.shields.io/badge/tests-48%20passed-brightgreen)](#тесты)
 [![Dependencies](https://img.shields.io/badge/dependencies-WhisperKit-blue)](#стек)
 [![Telemetry](https://img.shields.io/badge/telemetry-none-success)](#приватность)
 
@@ -216,7 +216,7 @@ Sources/
 swift test
 ```
 
-47 тестов в `Tests/ButtonSCoreTests`: таблицы раскладок, пороги уверенности, Дамерау с транспозициями, штрафы за клавиши, правила регистра, защищённые контексты, словарь. Плюс отдельный файл с бенчмарками горячего пути — он ничего не проверяет, а печатает тайминги, чтобы оптимизации опирались на числа. Все проходят.
+48 тестов в `Tests/ButtonSCoreTests`: таблицы раскладок, пороги уверенности, Дамерау с транспозициями, штрафы за клавиши, правила регистра, защищённые контексты, словарь. Плюс отдельный файл с бенчмарками горячего пути — он ничего не проверяет, а печатает тайминги, чтобы оптимизации опирались на числа. Все проходят.
 
 ```bash
 swift build -c release   # сборка

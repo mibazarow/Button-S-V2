@@ -25,6 +25,8 @@ public final class AudioRecorder: @unchecked Sendable {
         }
 
         samples.removeAll(keepingCapacity: true)
+        // 10 секунд — типичная диктовка; дальше буфер просто растёт.
+        samples.reserveCapacity(Int(targetRate) * 10)
 
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
@@ -85,7 +87,9 @@ public final class AudioRecorder: @unchecked Sendable {
         if error != nil { return }
         guard let channel = output.floatChannelData?[0], output.frameLength > 0 else { return }
 
-        let frames = Array(UnsafeBufferPointer(start: channel, count: Int(output.frameLength)))
+        // Копируем прямо из буфера конвертера, без промежуточного массива
+        // на каждый колбэк (21 мс аудио — это ~50 аллокаций в секунду).
+        let frames = UnsafeBufferPointer(start: channel, count: Int(output.frameLength))
 
         lock.lock()
         if samples.count < 16_000 * 400 {

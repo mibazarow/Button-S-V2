@@ -41,14 +41,23 @@ public final class Dictionary: @unchecked Sendable {
 
     public let ru: WordList
     public let en: WordList
-    private let ruForms: Set<String>
+    /// Хеши словоформ вместо самих строк.
+    ///
+    /// `ru_words.txt` — 48 МБ и 2,25 млн строк. `Set<String>` из них стоил
+    /// ~1,5 с на старте (разбивка + интернирование) и сотни мегабайт памяти.
+    /// Хеши читаются потоком по байтам: без `split` и без создания 2,25 млн
+    /// `String`. Проверка слова — тот же хеш от нормализованной формы.
+    private let ruFormHashes: Set<UInt64>
+
+    private static let fnvOffset: UInt64 = 0xcbf2_9ce4_8422_2325
+    private static let fnvPrime: UInt64 = 0x0000_0100_0000_01b3
 
     private init() {
         let ruRaw = Self.loadText("ru_30k")
         let enRaw = Self.loadText("en_30k")
         self.ru = Self.build(ruRaw)
         self.en = Self.build(enRaw)
-        self.ruForms = Self.loadForms()
+        self.ruFormHashes = Self.loadFormHashes()
     }
 
     // MARK: - Загрузка ресурсов
@@ -64,11 +73,44 @@ public final class Dictionary: @unchecked Sendable {
     /// В оригинале формы лежали в `fst::Set` (4,7 МБ). Отдельного читателя
     /// fst в Swift нет, поэтому автомат развёрнут утилитой на Rust-крейте
     /// `fst` в плоский список — `ru_words.txt`.
-    private static func loadForms() -> Set<String> {
+    ///
+    /// Файл уже нормализован (нижний регистр, `е` вместо `ё`), поэтому хеш
+    /// считается прямо по байтам строки. Если файл пересоберут в другом
+    /// регистре, `known` перестанет находить формы — тогда нормализуйте
+    /// его при сборке, а не при загрузке.
+    private static func loadFormHashes() -> Set<UInt64> {
         guard let dir = Resources.directory("Data") else { return [] }
         let url = dir.appendingPathComponent("ru_words.txt")
-        guard let raw = try? String(contentsOf: url, encoding: .utf8) else { return [] }
-        return Set(raw.split(separator: "\n", omittingEmptySubsequences: true).map(String.init))
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return [] }
+
+        var hashes = Set<UInt64>(minimumCapacity: data.count / 16)
+        data.withUnsafeBytes { raw in
+            // Итерация по `UnsafeBufferPointer`, а не по `UnsafePointer` с
+            // `advanced(by:)`: в отладочной сборке разница в 10 раз.
+            var hash = fnvOffset
+            var hasContent = false
+            for byte in raw.bindMemory(to: UInt8.self) {
+                if byte == 0x0A {
+                    if hasContent { hashes.insert(hash) }
+                    hash = fnvOffset
+                    hasContent = false
+                } else {
+                    hash = (hash ^ UInt64(byte)) &* fnvPrime
+                    hasContent = true
+                }
+            }
+            if hasContent { hashes.insert(hash) }
+        }
+        return hashes
+    }
+
+    /// Тот же FNV-1a, что и при загрузке словаря.
+    private static func formHash(_ word: String) -> UInt64 {
+        var hash = fnvOffset
+        for byte in word.utf8 {
+            hash = (hash ^ UInt64(byte)) &* fnvPrime
+        }
+        return hash
     }
 
     // MARK: - Поиск
@@ -88,7 +130,7 @@ public final class Dictionary: @unchecked Sendable {
 
     public func known(_ language: String, _ word: String) -> Bool {
         switch language {
-        case "ru": return ruForms.contains(Self.normalize(word))
+        case "ru": return ruFormHashes.contains(Self.formHash(Self.normalize(word)))
         case "en": return score("en", word) > 0
         default: return false
         }

@@ -23,6 +23,12 @@ final class DictionaryTests: XCTestCase {
         XCTAssertGreaterThan(common, rare, "частые слова должны весить больше")
     }
 
+    func testKnownNormalizesInput() {
+        let dict = Dictionary.shared
+        XCTAssertTrue(dict.known("ru", "ПРИВЕТ"), "регистр не должен мешать поиску")
+        XCTAssertTrue(dict.known("ru", "Ёлка"), "ё приводится к е при поиске")
+    }
+
     func testNormalize() {
         XCTAssertEqual(Dictionary.normalize("Ёлка"), "елка")
         XCTAssertEqual(Dictionary.normalize("ПРИВЕТ"), "привет")

@@ -643,7 +643,7 @@ struct SettingsView: View {
                         .frame(width: 56, height: 56)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Версия 2.0")
+                        Text("Версия 2.1")
                             .font(.system(size: 13, weight: .semibold))
                         Text("Автозамена раскладки, опечаток и правил письма для macOS")
                             .font(.system(size: 11))

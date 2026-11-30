@@ -263,22 +263,29 @@ public final class SpeechRecognizer: @unchecked Sendable {
         return postProcess(text)
     }
 
+    /// Регулярки компилируются один раз, а не на каждой расшифровке.
+    private static let stripPatterns: [NSRegularExpression] = [
+        "<\\|[^>]*\\|>",
+        "\\[BLANK_AUDIO\\]",
+        "\\(.*?music.*?\\)",
+        "\\(.*?аплодис.*?\\)",
+    ].compactMap { try? NSRegularExpression(pattern: $0, options: [.caseInsensitive]) }
+
+    private static let whitespaceRun = try! NSRegularExpression(pattern: "\\s+")
+
     /// Убирает служебные метки и повторяющиеся пробелы.
     private func postProcess(_ text: String) -> String {
         var result = text
-        let patterns = [
-            "<\\|[^>]*\\|>",
-            "\\[BLANK_AUDIO\\]",
-            "\\(.*?music.*?\\)",
-            "\\(.*?аплодис.*?\\)",
-        ]
-        for pattern in patterns {
-            result = result.replacingOccurrences(of: pattern,
-                                                 with: "",
-                                                 options: [.regularExpression, .caseInsensitive])
+        for pattern in Self.stripPatterns {
+            result = pattern.stringByReplacingMatches(in: result,
+                                                      options: [],
+                                                      range: NSRange(result.startIndex..., in: result),
+                                                      withTemplate: "")
         }
-        return result
-            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        result = Self.whitespaceRun.stringByReplacingMatches(in: result,
+                                                             options: [],
+                                                             range: NSRange(result.startIndex..., in: result),
+                                                             withTemplate: " ")
+        return result.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

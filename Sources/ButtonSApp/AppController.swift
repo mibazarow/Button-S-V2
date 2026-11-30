@@ -158,8 +158,15 @@ final class AppController: ObservableObject {
     private func setupDictation() {
         dictation.recognizer.onStateChange = { [weak self] state in
             Task { @MainActor in
-                self?.modelState = state
-                self?.refreshModelSize()
+                guard let self else { return }
+                self.modelState = state
+                self.refreshModelSize()
+                // Модель появилась на диске — греем её заранее, иначе первая
+                // диктовка платит загрузку 1,6 ГБ в память (секунды).
+                if case .ready = state {
+                    self.dictation.preload(model: self.currentVoiceModel,
+                                           language: self.settings.voiceLanguage)
+                }
             }
         }
         dictation.onResult = { [weak self] text in
@@ -187,6 +194,10 @@ final class AppController: ObservableObject {
             }
         }
         configureDictation()
+        // Прогрев на старте. `configure` грузит модель только при смене
+        // размера или языка, поэтому на дефолтных настройках прогрев
+        // раньше не запускался вовсе.
+        dictation.preload(model: currentVoiceModel, language: settings.voiceLanguage)
     }
 
     private func configureDictation() {
@@ -211,6 +222,10 @@ final class AppController: ObservableObject {
     }
 
     func refreshModelSize() {
+        // Во время скачивания прогресс приходит десятки раз в секунду.
+        // Обход 1,6 ГБ файлов на каждый тик — это заморозка окна, а размер
+        // ещё не готов; пересчитаем, когда загрузка закончится.
+        if case .downloading = dictation.recognizer.state { return }
         downloadedBytes = dictation.recognizer.downloadedSize(currentVoiceModel)
     }
 

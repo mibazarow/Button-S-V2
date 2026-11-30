@@ -41,11 +41,14 @@ public enum TypoEngine {
         let candidates = list.indicesByFirst[sourcePoints.first ?? 0] ?? []
 
         for index in candidates {
+            // Вес проверяем до расстояния: он не зависит от кандидата и
+            // отсекает ~90% списка (score >= 3.0 только у первых ~3000 слов).
+            let score = list.scoreValues[index]
+            if score < 3.0 { continue }
+
             let candidatePoints = list.codepoints[index]
             if abs(candidatePoints.count - sourcePoints.count) > maxDistance { continue }
             guard let distance = matrix.distance(sourcePoints, candidatePoints, maxDistance) else { continue }
-            let score = list.scoreValues[index]
-            if score < 3.0 { continue }
             let penalty = keyboardPenalty(source, list.chars[index])
 
             let better: Bool
