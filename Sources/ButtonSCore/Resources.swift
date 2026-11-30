@@ -35,13 +35,4 @@ public enum Resources {
         return nil
     }
 
-    /// Каталог `Icons` внутри бандла ресурсов.
-    public static func iconsDirectory() -> URL? {
-        directory("Icons")
-    }
-
-    /// Путь к конкретному файлу иконки.
-    public static func icon(_ name: String) -> URL? {
-        iconsDirectory()?.appendingPathComponent(name)
-    }
 }

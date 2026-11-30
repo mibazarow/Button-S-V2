@@ -58,8 +58,6 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <string>1</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
-    <key>LSUIElement</key>
-    <true/>
     <key>NSMicrophoneUsageDescription</key>
     <string>Button-S записывает голос для распознавания речи на устройстве.</string>
     <key>NSHighResolutionCapable</key>
