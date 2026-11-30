@@ -190,8 +190,14 @@ final class AppController: ObservableObject {
     }
 
     private func configureDictation() {
+        // По умолчанию хоткей не отбираем: если диктовка выключена,
+        // правый Shift должен остаться обычной клавишей.
+        tap.swallowHotkey = false
         guard settings.voiceEnabled else { return }
         tap.dictateHotkey = settings.voiceKey
+        // Правый Shift съедаем только когда диктовка включена: иначе это
+        // обычная клавиша, и отбирать её у приложений нельзя.
+        tap.swallowHotkey = true
         let model = currentVoiceModel
         dictation.configure(model: model, language: settings.voiceLanguage)
         dictation.injectionMethod = InjectionMethod(rawValue: settings.injectionMethod) ?? .automatic

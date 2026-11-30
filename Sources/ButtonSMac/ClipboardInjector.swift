@@ -20,8 +20,11 @@ public enum ClipboardInjector {
     /// Текст кладётся в буфер, ставится Cmd+V, ждём чтения.
     @discardableResult
     public static func paste(_ text: String) -> Bool {
-        guard Accessibility.isTrusted() else { return false }
-        guard !SecureInput.isActive else { return false }
+        let trusted = Accessibility.isTrusted()
+        let secure = SecureInput.isActive
+        InjectLog.write("entry trusted=\(trusted) secureInput=\(secure) front=\(InjectLog.frontmostApp()) len=\(text.count)")
+        guard trusted else { return false }
+        guard !secure else { return false }
         guard !text.isEmpty else { return true }
 
         // Снимок текущего буфера. Всё берём байтами: обещания (lazy
@@ -54,7 +57,8 @@ public enum ClipboardInjector {
         }
 
         // Ждём настоящего чтения и только потом возвращаем прежний буфер.
-        waitForConsumption()
+        let consumed = waitForConsumption()
+        InjectLog.write("paste len=\(text.count) consumed=\(consumed) front=\(InjectLog.frontmostApp())")
         saved.restore(into: pasteboard)
         return true
     }
@@ -64,18 +68,63 @@ public enum ClipboardInjector {
     /// Признак чтения — буфер перестал быть нашим: приложение либо очистило
     /// его, либо записало что-то своё (некоторые редакторы так делают при
     /// вставке). Долго ждать нет смысла: через 1,2 с считаем, что текст взят.
-    private static func waitForConsumption() {
+    ///
+    /// Возвращает `true`, если приложение действительно забрало текст.
+    /// `false` — никто не прочитал буфер за отведённое время, то есть
+    /// вставка не дошла: Cmd+V не увидел адресат.
+    @discardableResult
+    private static func waitForConsumption() -> Bool {
         let transient = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
         let deadline = Date().addingTimeInterval(1.2)
         while Date() < deadline {
             Thread.sleep(forTimeInterval: 0.03)
             guard let items = NSPasteboard.general.pasteboardItems, !items.isEmpty else {
-                return
+                return true
             }
             let stillOurs = items.count == 1 && items[0].string(forType: transient) != nil
-            if !stillOurs { return }
+            if !stillOurs { return true }
+        }
+        return false
+    }
+
+/// Журнал вставки: пишется рядом с логами приложения.
+/// Журнал вставки: пишется рядом с логами приложения.
+///
+/// Нужен, чтобы отличать «Cmd+V не дошёл до адресата» от «дошёл, но
+/// приложение не вставило». Без этого различия причина угадывается.
+public enum InjectLog {
+    private static let lock = NSLock()
+
+    private static var fileURL: URL {
+        let base = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory())
+        return base.appendingPathComponent("Logs/Button-S/inject.log")
+    }
+
+    public static func write(_ line: String) {
+        lock.lock()
+        defer { lock.unlock() }
+
+        let fm = FileManager.default
+        let url = fileURL
+        try? fm.createDirectory(at: url.deletingLastPathComponent(),
+                                withIntermediateDirectories: true)
+        let stamp = ISO8601DateFormatter().string(from: Date())
+        guard let data = "\(stamp) \(line)\n".data(using: .utf8) else { return }
+        if let handle = try? FileHandle(forWritingTo: url) {
+            handle.seekToEndOfFile()
+            handle.write(data)
+            try? handle.close()
+        } else {
+            fm.createFile(atPath: url.path, contents: data)
         }
     }
+
+    /// Имя приложения, которое было активным в момент вставки.
+    public static func frontmostApp() -> String {
+        NSWorkspace.shared.frontmostApplication?.localizedName ?? "?"
+    }
+}
 
     /// Снимок буфера обмена, чтобы вернуть его после вставки.
     struct Snapshot {

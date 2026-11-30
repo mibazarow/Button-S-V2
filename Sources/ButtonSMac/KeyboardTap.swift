@@ -27,6 +27,13 @@ public final class KeyboardTap: @unchecked Sendable {
     /// Хоткей диктовки: по умолчанию правый Shift, как в v1.
     public var dictateHotkey: String = "ShiftRight"
 
+    /// Проглатывать ли хоткей диктовки.
+    ///
+    /// `true` только когда диктовка реально включена. Иначе правый Shift
+    /// должен работать как обычный Shift: если голос выключен, отбирать
+    /// клавишу нельзя — человек просто набирает заглавные.
+    public var swallowHotkey: Bool = false
+
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var thread: Thread?
@@ -68,15 +75,21 @@ public final class KeyboardTap: @unchecked Sendable {
         }
 
         let userInfo = Unmanaged.passUnretained(self).toOpaque()
+        // Активный tap, а не listen-only: хоткей диктовки нужно ещё и
+        // проглотить, чтобы правый Shift не долетел до целевого приложения.
+        // Иначе, диктуя в окно зеркала Android, пользователь получает
+        // заглавные буквы — Android видит зажатый Shift, которого мы не
+        // забирали. Всё, что не хоткей, возвращается в поток без изменений.
         guard let port = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
             place: .headInsertEventTap,
-            options: .listenOnly,
+            options: .defaultTap,
             eventsOfInterest: Self.eventMask,
             callback: { proxy, type, event, userInfo in
                 guard let userInfo else { return Unmanaged.passUnretained(event) }
                 let instance = Unmanaged<KeyboardTap>.fromOpaque(userInfo).takeUnretainedValue()
-                instance.handle(type: type, event: event)
+                let swallow = instance.handle(type: type, event: event)
+                if swallow { return nil }
                 return Unmanaged.passUnretained(event)
             },
             userInfo: userInfo
@@ -96,25 +109,31 @@ public final class KeyboardTap: @unchecked Sendable {
         CFRunLoopRun()
     }
 
-    private func handle(type: CGEventType, event: CGEvent) {
+    /// Возвращает `true`, если событие нужно проглотить.
+    ///
+    /// Проглатываем только сам хоткей диктовки: правый Shift вниз и вверх.
+    /// Всё остальное возвращается в поток как есть, иначе приложение
+    /// перестанет получать ввод.
+    @discardableResult
+    private func handle(type: CGEventType, event: CGEvent) -> Bool {
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             onTapDisabled?()
-            return
+            return false
         case .leftMouseDown, .leftMouseDragged, .leftMouseUp:
-            return
+            return false
         case .keyDown, .flagsChanged:
             break
         default:
-            return
+            return false
         }
 
-        if event.getIntegerValueField(.eventSourceUserData) == marker { return }
+        if event.getIntegerValueField(.eventSourceUserData) == marker { return false }
 
         if SecureInput.isActive {
             if type == .keyDown { onEvent?(.reset) }
-            return
+            return false
         }
 
         if type == .flagsChanged {
@@ -123,21 +142,25 @@ public final class KeyboardTap: @unchecked Sendable {
             switch code {
             case 56: expected = "ShiftLeft"
             case 60: expected = "ShiftRight"
-            default: return
+            default: return false
             }
             if expected == dictateHotkey {
                 let down = event.flags.contains(.maskShift)
                 onEvent?(.dictate(down))
+                // Хоткей съедаем: иначе Shift уходит в активное приложение
+                // и, например, включает заглавные буквы в окне зеркала.
+                // Только когда диктовка включена — иначе это обычный Shift.
+                return swallowHotkey
             }
-            return
+            return false
         }
 
-        if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 { return }
+        if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 { return false }
 
         let flags = event.flags
         if !flags.intersection([.maskCommand, .maskControl, .maskAlternate]).isEmpty {
             onEvent?(.shortcut)
-            return
+            return false
         }
 
         let code = event.getIntegerValueField(.keyboardEventKeycode)
@@ -157,7 +180,7 @@ public final class KeyboardTap: @unchecked Sendable {
             event.keyboardGetUnicodeString(maxStringLength: buffer.count,
                                           actualStringLength: &length,
                                           unicodeString: &buffer)
-            guard length > 0 else { return }
+            guard length > 0 else { return false }
 
             let text = String(utf16CodeUnits: buffer, count: min(length, buffer.count))
             for ch in text {
@@ -170,6 +193,7 @@ public final class KeyboardTap: @unchecked Sendable {
                 }
             }
         }
+        return false
     }
 
     static let boundaries: Set<Character> = [

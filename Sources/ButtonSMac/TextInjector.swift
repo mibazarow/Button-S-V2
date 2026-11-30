@@ -12,6 +12,21 @@ public enum TextInjector {
     static let tabKey: CGKeyCode = 48
     static let chunkSize = 16
 
+    /// Источник синтетических событий — реальный HID-поток, а не `nil`.
+    ///
+    /// С `keyboardEventSource: nil` событие уходит без источника, и macOS
+    /// не прикладывает к нему состояние модификаторов. Нативные поля это
+    /// прощают (флаги в событии всё равно есть), а SDL — нет: scrcpy читает
+    /// модификаторы из собственного состояния клавиатуры, которого при
+    /// событии без источника не обновляется. В итоге Cmd+V до зеркала
+    /// доходит как «просто V» и вставка не срабатывает.
+    ///
+    /// Источник создаётся на каждый вызов: `CGEventSource` не `Sendable`,
+    /// а держать его статиком в Swift 6 нельзя.
+    static func makeSource() -> CGEventSource? {
+        CGEventSource(stateID: .hidSystemState)
+    }
+
     /// Ставит событие в поток ввода с меткой.
     static func post(_ event: CGEvent?) {
         guard let event else { return }
@@ -20,11 +35,12 @@ public enum TextInjector {
     }
 
     static func sendKey(_ code: CGKeyCode, flags: CGEventFlags = []) {
-        if let down = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true) {
+        let source = makeSource()
+        if let down = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true) {
             down.flags = flags
             post(down)
         }
-        if let up = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false) {
+        if let up = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false) {
             up.flags = flags
             post(up)
         }
@@ -93,10 +109,39 @@ public enum TextInjector {
     }
 
     /// Вставляет из буфера обмена (Cmd+V).
+    ///
+    /// Модификатор нажимается отдельным событием, а не только флагом на `V`.
+    /// Это важно для SDL-приложений (scrcpy): они узнают о зажатом Cmd по
+    /// событию самой клавиши, а `flags` в событии `V` для них лишь украшение.
+    /// Без отдельного нажатия Cmd зеркало получает «просто V» и вставка
+    /// молча не срабатывает, хотя в нативных полях всё работает: им хватает
+    /// флага на самом событии.
     @discardableResult
     public static func paste() -> Bool {
         guard Accessibility.isTrusted() else { return false }
-        sendKey(9, flags: .maskCommand)
+
+        let source = makeSource()
+        // Cmd вниз — теперь SDL знает, что модификатор зажат.
+        if let cmdDown = CGEvent(keyboardEventSource: source, virtualKey: 55, keyDown: true) {
+            cmdDown.flags = .maskCommand
+            post(cmdDown)
+        }
+        Thread.sleep(forTimeInterval: 0.01)
+        // V вниз/вверх с флагом Cmd.
+        if let vDown = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: true) {
+            vDown.flags = .maskCommand
+            post(vDown)
+        }
+        if let vUp = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: false) {
+            vUp.flags = .maskCommand
+            post(vUp)
+        }
+        Thread.sleep(forTimeInterval: 0.01)
+        // Cmd вверх — иначе модификатор останется зажатым для следующего ввода.
+        if let cmdUp = CGEvent(keyboardEventSource: source, virtualKey: 55, keyDown: false) {
+            cmdUp.flags = []
+            post(cmdUp)
+        }
         return true
     }
 }
