@@ -34,16 +34,16 @@ public enum TextInjector {
         event.post(tap: .cghidEventTap)
     }
 
+    static func postKey(_ code: CGKeyCode, down: Bool, flags: CGEventFlags, source: CGEventSource?) {
+        guard let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down) else { return }
+        event.flags = flags
+        post(event)
+    }
+
     static func sendKey(_ code: CGKeyCode, flags: CGEventFlags = []) {
         let source = makeSource()
-        if let down = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true) {
-            down.flags = flags
-            post(down)
-        }
-        if let up = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false) {
-            up.flags = flags
-            post(up)
-        }
+        postKey(code, down: true, flags: flags, source: source)
+        postKey(code, down: false, flags: flags, source: source)
     }
 
     static func sendChunk(_ units: [UniChar]) {
@@ -122,26 +122,14 @@ public enum TextInjector {
 
         let source = makeSource()
         // Cmd вниз — теперь SDL знает, что модификатор зажат.
-        if let cmdDown = CGEvent(keyboardEventSource: source, virtualKey: 55, keyDown: true) {
-            cmdDown.flags = .maskCommand
-            post(cmdDown)
-        }
+        postKey(55, down: true, flags: .maskCommand, source: source)
         Thread.sleep(forTimeInterval: 0.01)
         // V вниз/вверх с флагом Cmd.
-        if let vDown = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: true) {
-            vDown.flags = .maskCommand
-            post(vDown)
-        }
-        if let vUp = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: false) {
-            vUp.flags = .maskCommand
-            post(vUp)
-        }
+        postKey(9, down: true, flags: .maskCommand, source: source)
+        postKey(9, down: false, flags: .maskCommand, source: source)
         Thread.sleep(forTimeInterval: 0.01)
         // Cmd вверх — иначе модификатор останется зажатым для следующего ввода.
-        if let cmdUp = CGEvent(keyboardEventSource: source, virtualKey: 55, keyDown: false) {
-            cmdUp.flags = []
-            post(cmdUp)
-        }
+        postKey(55, down: false, flags: [], source: source)
         return true
     }
 }

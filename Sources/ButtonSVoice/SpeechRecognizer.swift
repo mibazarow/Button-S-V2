@@ -158,7 +158,7 @@ public final class SpeechRecognizer: @unchecked Sendable {
         downloadTask = Task { [weak self] in
             guard let self else { return }
             do {
-                let folder = try await WhisperKit.download(
+                _ = try await WhisperKit.download(
                     variant: model.whisperKitID,
                     downloadBase: Self.modelsDirectory,
                     progressCallback: { progress in
@@ -166,7 +166,6 @@ public final class SpeechRecognizer: @unchecked Sendable {
                     }
                 )
                 if Task.isCancelled { return }
-                let _ = folder
                 self.setState(.ready)
             } catch {
                 if Task.isCancelled {

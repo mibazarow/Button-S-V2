@@ -87,7 +87,41 @@ public enum ClipboardInjector {
         return false
     }
 
-/// Журнал вставки: пишется рядом с логами приложения.
+    /// Снимок буфера обмена, чтобы вернуть его после вставки.
+    struct Snapshot {
+        private let items: [[NSPasteboard.PasteboardType: Data]]?
+
+        init(pasteboard: NSPasteboard) {
+            guard let current = pasteboard.pasteboardItems, !current.isEmpty else {
+                items = nil
+                return
+            }
+            items = current.map { item in
+                var copy: [NSPasteboard.PasteboardType: Data] = [:]
+                for type in item.types {
+                    if let data = item.data(forType: type) {
+                        copy[type] = data
+                    }
+                }
+                return copy
+            }
+        }
+
+        func restore(into pasteboard: NSPasteboard) {
+            pasteboard.clearContents()
+            guard let items, !items.isEmpty else { return }
+            let restored = items.map { dict -> NSPasteboardItem in
+                let item = NSPasteboardItem()
+                for (type, data) in dict {
+                    item.setData(data, forType: type)
+                }
+                return item
+            }
+            pasteboard.writeObjects(restored)
+        }
+    }
+}
+
 /// Журнал вставки: пишется рядом с логами приложения.
 ///
 /// Нужен, чтобы отличать «Cmd+V не дошёл до адресата» от «дошёл, но
@@ -123,41 +157,6 @@ public enum InjectLog {
     /// Имя приложения, которое было активным в момент вставки.
     public static func frontmostApp() -> String {
         NSWorkspace.shared.frontmostApplication?.localizedName ?? "?"
-    }
-}
-
-    /// Снимок буфера обмена, чтобы вернуть его после вставки.
-    struct Snapshot {
-        private let items: [[NSPasteboard.PasteboardType: Data]]?
-
-        init(pasteboard: NSPasteboard) {
-            guard let current = pasteboard.pasteboardItems, !current.isEmpty else {
-                items = nil
-                return
-            }
-            items = current.map { item in
-                var copy: [NSPasteboard.PasteboardType: Data] = [:]
-                for type in item.types {
-                    if let data = item.data(forType: type) {
-                        copy[type] = data
-                    }
-                }
-                return copy
-            }
-        }
-
-        func restore(into pasteboard: NSPasteboard) {
-            pasteboard.clearContents()
-            guard let items, !items.isEmpty else { return }
-            let restored = items.map { dict -> NSPasteboardItem in
-                let item = NSPasteboardItem()
-                for (type, data) in dict {
-                    item.setData(data, forType: type)
-                }
-                return item
-            }
-            pasteboard.writeObjects(restored)
-        }
     }
 }
 
